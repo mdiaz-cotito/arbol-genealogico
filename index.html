@@ -1,0 +1,2353 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Árbol Genealógico</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg-dark: #1a1d29;
+            --bg-card: #252938;
+            --text-primary: #e4e6eb;
+            --text-secondary: #8b92a8;
+            --accent-cyan: #00d4ff;
+            --accent-purple: #9d4edd;
+            --accent-yellow: #ffc107;
+            --shadow-dark: rgba(0, 0, 0, 0.4);
+            --shadow-light: rgba(255, 255, 255, 0.03);
+        }
+
+        body {
+            font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background-color: var(--bg-dark);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        /* Dotted Pattern Background - Estilo Pizarra */
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-image: radial-gradient(circle, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+            background-size: 20px 20px;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        /* Header Minimalista */
+        .header {
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            padding: 1.5rem 2rem;
+            background: rgba(26, 29, 41, 0.95);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .header-content {
+            max-width: 1400px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .logo-icon {
+            width: 32px;
+            height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
+            border-radius: 8px;
+            font-size: 1.2rem;
+        }
+
+        /* Search Box Claymorphism */
+        .search-box {
+            position: relative;
+            max-width: 400px;
+            flex: 1;
+        }
+
+        .search-input {
+            width: 100%;
+            padding: 0.75rem 1rem 0.75rem 2.5rem;
+            background: var(--bg-card);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 12px;
+            color: var(--text-primary);
+            font-size: 0.9rem;
+            outline: none;
+            transition: all 0.3s ease;
+            box-shadow: 
+                inset 4px 4px 8px var(--shadow-dark),
+                inset -4px -4px 8px var(--shadow-light);
+        }
+
+        .search-input:focus {
+            border-color: var(--accent-cyan);
+            box-shadow: 
+                inset 4px 4px 8px var(--shadow-dark),
+                inset -4px -4px 8px var(--shadow-light),
+                0 0 0 3px rgba(0, 212, 255, 0.1);
+        }
+
+        .search-icon {
+            position: absolute;
+            left: 0.75rem;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--text-secondary);
+            font-size: 1rem;
+        }
+
+        /* Main Container - Canvas Interactivo */
+        .container {
+            position: relative;
+            z-index: 1;
+            width: 100%;
+            height: calc(100vh - 80px);
+            overflow: hidden;
+            cursor: grab;
+            user-select: none;
+        }
+
+        .container.dragging {
+            cursor: grabbing;
+        }
+
+        /* Controles de Zoom */
+        .zoom-controls {
+            position: fixed;
+            bottom: 2rem;
+            right: 2rem;
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .zoom-btn {
+            width: 48px;
+            height: 48px;
+            background: var(--bg-card);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            color: var(--text-primary);
+            font-size: 1.5rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 12px var(--shadow-dark),
+                        inset 0 1px 0 var(--shadow-light);
+            transition: all 0.3s ease;
+            font-weight: bold;
+            border: none;
+        }
+
+        .zoom-btn:hover {
+            background: rgba(0, 212, 255, 0.1);
+            border: 1px solid var(--accent-cyan);
+            transform: translateY(-2px);
+        }
+
+        .zoom-btn:active {
+            transform: translateY(0);
+        }
+
+        /* Indicador de Zoom */
+        .zoom-indicator {
+            position: fixed;
+            bottom: 11rem;
+            right: 2rem;
+            z-index: 100;
+            background: var(--bg-card);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 0.5rem 1rem;
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+            box-shadow: 0 4px 12px var(--shadow-dark);
+        }
+
+        /* Tree Container - Canvas Interactivo */
+        .tree-wrapper {
+            position: absolute;
+            width: 4000px;
+            height: 3000px;
+            transition: transform 0.1s ease-out;
+            transform-origin: center center;
+        }
+
+        .tree {
+            position: relative;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Canvas SVG para líneas del árbol */
+        #tree-lines {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        /* Tree Node Container - Posicionamiento Absoluto */
+        .tree-node {
+            position: absolute;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            z-index: 2;
+            position: relative;
+        }
+
+        /* Branch Container */
+        .tree-branch {
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            gap: 2rem;
+            margin-top: 2rem;
+            position: relative;
+        }
+
+        .tree-level {
+            display: flex;
+            gap: 2rem;
+            justify-content: center;
+            align-items: flex-start;
+            flex-wrap: wrap;
+            position: relative;
+        }
+
+        /* Connection Lines */
+        .vertical-line {
+            width: 3px;
+            height: 40px;
+            background: linear-gradient(180deg, var(--accent-cyan), var(--accent-purple));
+            margin: 0 auto;
+            opacity: 0.6;
+        }
+
+        .horizontal-line {
+            height: 3px;
+            background: linear-gradient(90deg, var(--accent-cyan), var(--accent-purple));
+            opacity: 0.6;
+            position: absolute;
+            top: -20px;
+        }
+
+        /* Generation Row */
+        .generation {
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            gap: clamp(1.5rem, 3vw, 4rem);
+            flex-wrap: wrap;
+            position: relative;
+            width: 100%;
+            max-width: 1800px;
+            margin: 0 auto;
+        }
+
+        .generation-label {
+            position: absolute;
+            top: -2rem;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--text-secondary);
+            padding: 0.4rem 1rem;
+            background: rgba(157, 78, 221, 0.2);
+            border-radius: 20px;
+            border: 1px solid rgba(157, 78, 221, 0.3);
+        }
+
+        /* Person Card - Claymorphism */
+        .person {
+            background: var(--bg-card);
+            border-radius: 20px;
+            padding: 1.5rem;
+            min-width: 200px;
+            max-width: 240px;
+            width: 100%;
+            flex: 0 1 auto;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            cursor: pointer;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            box-shadow: 
+                10px 10px 20px var(--shadow-dark),
+                -6px -6px 16px var(--shadow-light);
+        }
+
+        .person:hover {
+            transform: translateY(-8px) scale(1.02);
+            box-shadow: 
+                14px 14px 28px var(--shadow-dark),
+                -8px -8px 20px var(--shadow-light);
+            border-color: rgba(0, 212, 255, 0.3);
+        }
+
+        .person.active {
+            border-color: var(--accent-cyan);
+            box-shadow: 
+                0 0 0 2px var(--accent-cyan),
+                10px 10px 20px var(--shadow-dark),
+                -6px -6px 16px var(--shadow-light);
+        }
+
+        /* Avatar */
+        .avatar {
+            width: 80px;
+            height: 80px;
+            margin: 0 auto 1rem;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2.5rem;
+            background: linear-gradient(135deg, rgba(0, 212, 255, 0.2), rgba(157, 78, 221, 0.2));
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 
+                6px 6px 12px var(--shadow-dark),
+                -4px -4px 10px var(--shadow-light);
+            transition: all 0.3s ease;
+        }
+
+        .person:hover .avatar {
+            transform: scale(1.1) rotate(5deg);
+            box-shadow: 
+                8px 8px 16px var(--shadow-dark),
+                -6px -6px 14px var(--shadow-light);
+        }
+
+        .person-info {
+            text-align: center;
+        }
+
+        .person-name {
+            font-size: 1.05rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 0.4rem;
+            line-height: 1.3;
+        }
+
+        .person-dates {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            margin-bottom: 0.6rem;
+        }
+
+        .person-role {
+            display: inline-block;
+            background: linear-gradient(135deg, rgba(0, 212, 255, 0.15), rgba(157, 78, 221, 0.15));
+            color: var(--accent-cyan);
+            padding: 0.35rem 0.9rem;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            border: 1px solid rgba(0, 212, 255, 0.2);
+            letter-spacing: 0.3px;
+        }
+
+        /* Expand/Collapse Buttons */
+        .expand-btn {
+            position: absolute;
+            bottom: -15px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            background: var(--bg-card);
+            border: 2px solid var(--accent-cyan);
+            color: var(--accent-cyan);
+            font-size: 1rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+            transition: all 0.3s ease;
+            box-shadow: 
+                0 4px 12px var(--shadow-dark),
+                0 2px 6px rgba(0, 212, 255, 0.3);
+        }
+
+        .expand-btn:hover {
+            background: var(--accent-cyan);
+            color: var(--bg-dark);
+            transform: translateX(-50%) scale(1.15);
+            box-shadow: 
+                0 6px 16px var(--shadow-dark),
+                0 0 20px rgba(0, 212, 255, 0.5);
+        }
+
+        .expand-btn.expanded {
+            background: var(--accent-purple);
+            border-color: var(--accent-purple);
+        }
+
+        /* Hidden nodes */
+        .tree-branch.collapsed {
+            display: none;
+        }
+
+        /* Siblings container */
+        .siblings-group {
+            display: flex;
+            gap: 1.5rem;
+            justify-content: center;
+            align-items: flex-start;
+            flex-wrap: wrap;
+            margin-top: 2rem;
+            position: relative;
+        }
+
+        .siblings-group::before {
+            content: '';
+            position: absolute;
+            top: -20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 3px;
+            height: 20px;
+            background: linear-gradient(180deg, var(--accent-cyan), var(--accent-purple));
+            opacity: 0.6;
+        }
+
+        /* Parents container */
+        .parents-group {
+            display: flex;
+            gap: 1.5rem;
+            justify-content: center;
+            align-items: flex-end;
+            position: relative;
+        }
+
+        .parents-group::after {
+            content: '';
+            position: absolute;
+            bottom: -20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 3px;
+            height: 20px;
+            background: linear-gradient(180deg, var(--accent-cyan), var(--accent-purple));
+            opacity: 0.6;
+        }
+
+        /* Badge for expandable */
+        .expandable-badge {
+            position: absolute;
+            top: -8px;
+            right: -8px;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: var(--accent-yellow);
+            color: var(--bg-dark);
+            font-size: 0.7rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 2px 8px rgba(255, 193, 7, 0.4);
+            z-index: 5;
+        }
+
+        /* Connection Lines - Obsoleto pero mantenido por compatibilidad */
+        .connection {
+            height: 2rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .line {
+            width: 2px;
+            height: 100%;
+            background: linear-gradient(180deg, var(--accent-purple), var(--accent-cyan));
+            opacity: 0.4;
+        }
+
+        /* Connecting lines between nodes */
+        .vertical-line {
+            position: relative;
+        }
+
+        .vertical-line::before,
+        .vertical-line::after {
+            content: '';
+            position: absolute;
+            background: linear-gradient(180deg, rgba(0, 212, 255, 0.6), rgba(157, 78, 221, 0.6));
+        }
+
+        /* Animación de líneas SVG */
+        @keyframes drawLine {
+            to {
+                stroke-dashoffset: 0;
+            }
+        }
+
+        /* Animación de entrada de tarjetas */
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* Modal */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(8px);
+            z-index: 2000;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .modal.active {
+            display: flex;
+            opacity: 1;
+        }
+
+        .modal-content {
+            background: var(--bg-card);
+            border-radius: 24px;
+            padding: 2rem;
+            max-width: 500px;
+            width: 100%;
+            max-height: 90vh;
+            overflow-y: auto;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 
+                20px 20px 40px var(--shadow-dark),
+                -10px -10px 30px var(--shadow-light);
+            animation: modalSlide 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+        }
+
+        @keyframes modalSlide {
+            from {
+                opacity: 0;
+                transform: scale(0.9) translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1) translateY(0);
+            }
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 1.5rem;
+            padding-bottom: 1rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .modal-title {
+            font-size: 1.5rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .close-btn {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            color: var(--text-secondary);
+            transition: all 0.3s ease;
+            box-shadow: 
+                4px 4px 8px var(--shadow-dark),
+                -2px -2px 6px var(--shadow-light);
+        }
+
+        .close-btn:hover {
+            background: rgba(255, 69, 96, 0.2);
+            color: #ff4560;
+            transform: rotate(90deg);
+        }
+
+        .modal-body {
+            line-height: 1.8;
+        }
+
+        .info-group {
+            margin-bottom: 1.2rem;
+        }
+
+        .info-label {
+            font-size: 0.85rem;
+            color: var(--accent-cyan);
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 0.3rem;
+            display: block;
+        }
+
+        .info-value {
+            color: var(--text-primary);
+            font-size: 0.95rem;
+        }
+
+        /* Legend */
+        .legend {
+            display: flex;
+            justify-content: center;
+            gap: 2rem;
+            margin-top: 2rem;
+            padding: 1rem;
+            flex-wrap: wrap;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+        }
+
+        .legend-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            box-shadow: 0 0 8px currentColor;
+        }
+
+        .legend-dot.male { background: var(--accent-cyan); }
+        .legend-dot.female { background: var(--accent-purple); }
+        .legend-dot.current { background: var(--accent-yellow); }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .header {
+                padding: 1rem;
+            }
+
+            .header-content {
+                flex-wrap: wrap;
+            }
+
+            .logo {
+                order: 1;
+            }
+
+            .user-info {
+                order: 2;
+                margin-left: auto;
+            }
+
+            .search-box {
+                order: 3;
+                width: 100%;
+                max-width: 100%;
+                margin-top: 0.75rem;
+            }
+
+            .current-user-name {
+                display: none;
+            }
+
+            .logout-btn {
+                padding: 0.6rem 0.8rem;
+                font-size: 0.8rem;
+            }
+
+            .login-container {
+                padding: 1.5rem;
+                max-width: 95%;
+            }
+
+            .members-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+
+            .form-group-scroll {
+                max-height: 320px;
+            }
+
+            .login-title {
+                font-size: 1.4rem;
+            }
+
+            .login-subtitle {
+                font-size: 0.82rem;
+            }
+
+            .login-logo {
+                width: 60px;
+                height: 60px;
+                font-size: 2rem;
+            }
+
+            .login-header {
+                margin-bottom: 1rem;
+            }
+
+            .stats-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+
+            .tree-wrapper {
+                padding: 1rem;
+                border-radius: 16px;
+            }
+
+            .tree-level, .siblings-group, .parents-group {
+                gap: 1rem;
+                flex-direction: column;
+                align-items: center;
+            }
+
+            .person {
+                min-width: 160px;
+                max-width: 280px;
+                padding: 1.2rem;
+            }
+
+            .tree-branch {
+                gap: 1rem;
+            }
+
+            .avatar {
+                width: 70px;
+                height: 70px;
+                font-size: 2rem;
+            }
+
+            .modal-content {
+                padding: 1.5rem;
+            }
+
+            .generation-label {
+                position: static;
+                transform: none;
+                margin-bottom: 1rem;
+                display: inline-block;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .stats-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .logo {
+                font-size: 1rem;
+            }
+
+            .person {
+                min-width: 140px;
+                max-width: 160px;
+            }
+        }
+
+        /* Desktop optimizations */
+        @media (min-width: 1024px) {
+            .tree-level, .siblings-group {
+                gap: 2.5rem;
+            }
+
+            .parents-group {
+                gap: 3rem;
+            }
+
+            .person {
+                min-width: 220px;
+                max-width: 260px;
+            }
+
+            .container {
+                padding: 2rem 3rem;
+            }
+
+            .stats-grid {
+                gap: 2rem;
+            }
+
+            .vertical-line {
+                height: 50px;
+            }
+
+            .tree-branch {
+                gap: 2rem;
+            }
+
+            .login-container {
+                max-width: 750px;
+                padding: 2.5rem 3rem;
+            }
+
+            .members-grid {
+                grid-template-columns: repeat(3, 1fr);
+                gap: 1.25rem;
+            }
+
+            .form-group-scroll {
+                max-height: 380px;
+            }
+
+            .member-option {
+                padding: 1.5rem 1rem;
+            }
+
+            .member-avatar {
+                font-size: 3rem;
+            }
+
+            .login-btn {
+                padding: 1.3rem 2rem;
+                font-size: 1.05rem;
+            }
+        }
+
+        @media (min-width: 1440px) {
+            .tree-level, .siblings-group {
+                gap: 3.5rem;
+            }
+
+            .parents-group {
+                gap: 4rem;
+            }
+
+            .person {
+                min-width: 240px;
+                max-width: 280px;
+                padding: 2rem;
+            }
+
+            .avatar {
+                width: 90px;
+                height: 90px;
+                font-size: 2.8rem;
+            }
+
+            .container {
+                padding: 3rem 4rem;
+            }
+
+            .tree-wrapper {
+                padding: 3rem;
+            }
+
+            .stat-card {
+                padding: 2rem;
+            }
+
+            .stat-value {
+                font-size: 2.5rem;
+            }
+
+            .vertical-line {
+                height: 60px;
+            }
+
+            .expand-btn {
+                width: 36px;
+                height: 36px;
+                font-size: 1.2rem;
+            }
+
+            .login-container {
+                max-width: 900px;
+                padding: 3rem 3.5rem;
+            }
+
+            .members-grid {
+                grid-template-columns: repeat(4, 1fr);
+                gap: 1.5rem;
+            }
+
+            .form-group-scroll {
+                max-height: 420px;
+            }
+
+            .login-title {
+                font-size: 2.2rem;
+            }
+
+            .login-btn {
+                padding: 1.4rem 2rem;
+                font-size: 1.1rem;
+            }
+        }
+
+        @media (min-width: 1920px) {
+            .generation {
+                gap: 5rem;
+            }
+
+            .person {
+                min-width: 260px;
+                max-width: 300px;
+            }
+
+            .container {
+                padding: 3rem 6rem;
+            }
+
+            .login-container {
+                max-width: 1000px;
+            }
+
+            .members-grid {
+                grid-template-columns: repeat(5, 1fr);
+                gap: 1.75rem;
+            }
+
+            .form-group-scroll {
+                max-height: 450px;
+            }
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.02);
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: rgba(0, 212, 255, 0.3);
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(0, 212, 255, 0.5);
+        }
+
+        /* Loading Animation */
+        .loading {
+            text-align: center;
+            padding: 3rem;
+            color: var(--text-secondary);
+        }
+
+        .spinner {
+            width: 50px;
+            height: 50px;
+            margin: 0 auto 1rem;
+            border: 3px solid rgba(255, 255, 255, 0.1);
+            border-top-color: var(--accent-cyan);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        /* Login Screen */
+        .login-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: var(--bg-dark);
+            z-index: 3000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+
+        .login-screen.hidden {
+            display: none;
+        }
+
+        .login-container {
+            background: var(--bg-card);
+            border-radius: 24px;
+            padding: 2.5rem;
+            max-width: 600px;
+            width: 100%;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 
+                20px 20px 40px var(--shadow-dark),
+                -10px -10px 30px var(--shadow-light);
+        }
+
+        .login-header {
+            text-align: center;
+            margin-bottom: 1.5rem;
+            flex-shrink: 0;
+        }
+
+        .login-logo {
+            width: 70px;
+            height: 70px;
+            margin: 0 auto 0.75rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2.5rem;
+            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
+            border-radius: 18px;
+            box-shadow: 
+                10px 10px 20px var(--shadow-dark),
+                -6px -6px 16px var(--shadow-light);
+        }
+
+        .login-title {
+            font-size: 1.6rem;
+            font-weight: 700;
+            margin-bottom: 0.4rem;
+            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .login-subtitle {
+            color: var(--text-secondary);
+            font-size: 0.88rem;
+            line-height: 1.4;
+        }
+
+        .login-form {
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+            min-height: 0;
+        }
+
+        .form-group {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+        }
+
+        .form-group-scroll {
+            max-height: 400px;
+            overflow-y: auto;
+            overflow-x: hidden;
+            margin-bottom: 1.5rem;
+            padding-right: 0.5rem;
+            position: relative;
+            border-radius: 12px;
+        }
+
+        .form-group-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .form-group-scroll::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 3px;
+            margin: 4px 0;
+        }
+
+        .form-group-scroll::-webkit-scrollbar-thumb {
+            background: var(--accent-cyan);
+            border-radius: 3px;
+        }
+
+        .form-group-scroll::-webkit-scrollbar-thumb:hover {
+            background: var(--accent-purple);
+        }
+
+        .form-group-scroll::after {
+            content: '⬇️ Más perfiles abajo';
+            position: sticky;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: linear-gradient(to top, var(--bg-card) 70%, transparent);
+            padding: 1.5rem 0 0.5rem;
+            text-align: center;
+            font-size: 0.7rem;
+            color: var(--accent-cyan);
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            display: block;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .form-group-scroll.has-scroll::after {
+            opacity: 1;
+        }
+
+        .form-label {
+            display: block;
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--accent-cyan);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 0.75rem;
+            text-align: center;
+            flex-shrink: 0;
+        }
+
+        .form-input {
+            width: 100%;
+            padding: 1rem;
+            background: var(--bg-dark);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            color: var(--text-primary);
+            font-size: 1rem;
+            outline: none;
+            transition: all 0.3s ease;
+            box-shadow: 
+                inset 6px 6px 12px var(--shadow-dark),
+                inset -4px -4px 10px var(--shadow-light);
+        }
+
+        .form-input:focus {
+            border-color: var(--accent-cyan);
+            box-shadow: 
+                inset 6px 6px 12px var(--shadow-dark),
+                inset -4px -4px 10px var(--shadow-light),
+                0 0 0 3px rgba(0, 212, 255, 0.1);
+        }
+
+        .members-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+            gap: 1rem;
+            margin-top: 0.5rem;
+            padding-bottom: 0.5rem;
+        }
+
+        .member-option {
+            background: var(--bg-dark);
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            padding: 0.9rem 0.75rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-align: center;
+            box-shadow: 
+                6px 6px 12px var(--shadow-dark),
+                -4px -4px 10px var(--shadow-light);
+        }
+
+        .member-option:hover {
+            transform: translateY(-4px);
+            border-color: var(--accent-cyan);
+            box-shadow: 
+                8px 8px 16px var(--shadow-dark),
+                -6px -6px 14px var(--shadow-light);
+        }
+
+        .member-option.selected {
+            border-color: var(--accent-cyan);
+            background: rgba(0, 212, 255, 0.1);
+            box-shadow: 
+                0 0 0 2px var(--accent-cyan),
+                6px 6px 12px var(--shadow-dark),
+                -4px -4px 10px var(--shadow-light);
+        }
+
+        .member-avatar {
+            font-size: 2.3rem;
+            margin-bottom: 0.4rem;
+        }
+
+        .member-name {
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            line-height: 1.2;
+        }
+
+        .login-btn {
+            width: 100%;
+            padding: 1.2rem 1.5rem;
+            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
+            border: none;
+            border-radius: 16px;
+            color: white;
+            font-size: 1rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 
+                8px 8px 16px var(--shadow-dark),
+                -4px -4px 12px var(--shadow-light);
+            margin-top: 0.5rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            display: block;
+            position: relative;
+            z-index: 10;
+            flex-shrink: 0;
+        }
+
+        .login-btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 
+                10px 10px 20px var(--shadow-dark),
+                -6px -6px 16px var(--shadow-light);
+        }
+
+        .login-btn:active:not(:disabled) {
+            transform: translateY(0);
+        }
+
+        .login-btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+            background: linear-gradient(135deg, rgba(0, 212, 255, 0.3), rgba(157, 78, 221, 0.3));
+        }
+
+        .login-btn.enabled {
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                box-shadow: 
+                    8px 8px 16px var(--shadow-dark),
+                    -4px -4px 12px var(--shadow-light);
+            }
+            50% {
+                box-shadow: 
+                    8px 8px 16px var(--shadow-dark),
+                    -4px -4px 12px var(--shadow-light),
+                    0 0 20px rgba(0, 212, 255, 0.5);
+            }
+        }
+
+        .logout-btn {
+            background: rgba(255, 69, 96, 0.15);
+            border: 1px solid rgba(255, 69, 96, 0.3);
+            padding: 0.6rem 1.2rem;
+            border-radius: 12px;
+            color: #ff4560;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 
+                6px 6px 12px var(--shadow-dark),
+                -4px -4px 10px var(--shadow-light);
+        }
+
+        .logout-btn:hover {
+            background: rgba(255, 69, 96, 0.25);
+            transform: translateY(-2px);
+        }
+
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .current-user {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            background: var(--bg-card);
+            padding: 0.5rem 1rem;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            box-shadow: 
+                6px 6px 12px var(--shadow-dark),
+                -4px -4px 10px var(--shadow-light);
+        }
+
+        .current-user-avatar {
+            font-size: 1.5rem;
+        }
+
+        .current-user-name {
+            font-weight: 600;
+            color: var(--text-primary);
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+    <!-- Login Screen -->
+    <div class="login-screen" id="loginScreen">
+        <div class="login-container">
+            <div class="login-header">
+                <div class="login-logo">🌳</div>
+                <h1 class="login-title">Árbol Genealógico</h1>
+                <p class="login-subtitle">Selecciona tu perfil para ver el árbol desde tu perspectiva</p>
+            </div>
+            <div class="login-form">
+                <label class="form-label">Selecciona tu perfil</label>
+                <div class="form-group-scroll">
+                    <div class="members-grid" id="membersList">
+                        <!-- Se llenará dinámicamente -->
+                    </div>
+                </div>
+                <button class="login-btn" id="loginBtn" disabled>
+                    <span id="loginBtnText">Selecciona un perfil arriba ☝️</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Header -->
+    <header class="header">
+        <div class="header-content">
+            <div class="logo">
+                <div class="logo-icon">🌳</div>
+                <span>Árbol Genealógico</span>
+            </div>
+            <div class="search-box">
+                <span class="search-icon">🔍</span>
+                <input type="text" class="search-input" id="searchInput" placeholder="Buscar familiar...">
+            </div>
+            <div class="user-info">
+                <div class="current-user" id="currentUserDisplay">
+                    <span class="current-user-avatar" id="currentUserAvatar">🙋</span>
+                    <span class="current-user-name" id="currentUserName">Usuario</span>
+                </div>
+                <button class="logout-btn" onclick="logout()">Cambiar Usuario</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container - Canvas Interactivo -->
+    <div class="container" id="canvasContainer">
+        <!-- Tree Wrapper - Draggable Canvas -->
+        <div class="tree-wrapper" id="treeCanvas">
+            <svg id="tree-lines" xmlns="http://www.w3.org/2000/svg">
+                <!-- Las líneas del árbol se generarán aquí -->
+            </svg>
+            <div class="tree" id="familyTree">
+                <!-- El árbol se generará dinámicamente aquí -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Controles de Zoom -->
+    <div class="zoom-controls">
+        <button class="zoom-btn" id="zoomIn" title="Acercar">+</button>
+        <button class="zoom-btn" id="zoomReset" title="Restablecer" style="font-size: 1.2rem;">⊙</button>
+        <button class="zoom-btn" id="zoomOut" title="Alejar">−</button>
+    </div>
+
+    <!-- Indicador de Zoom -->
+    <div class="zoom-indicator" id="zoomLevel">100%</div>
+
+    <!-- Modal -->
+    <div class="modal" id="personModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title" id="modalName"></h2>
+                <button class="close-btn" onclick="closeModal()">×</button>
+            </div>
+            <div class="modal-body" id="modalBody">
+                <!-- Contenido dinámico -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Usuario actual logueado
+        let currentUser = null;
+
+        // Definición de todos los miembros de la familia con relaciones
+        const allMembers = [
+            { id: 1, name: "Roberto Pérez", avatar: "👴", generation: 1, parents: [], children: [9, 10, 12], spouse: 2 },
+            { id: 2, name: "Isabel Ramírez", avatar: "👵", generation: 1, parents: [], children: [9, 10, 12], spouse: 1 },
+            { id: 3, name: "Jorge López", avatar: "👴", generation: 1, parents: [], children: [11], spouse: 4 },
+            { id: 4, name: "Carmen Torres", avatar: "👵", generation: 1, parents: [], children: [11], spouse: 3 },
+            { id: 9, name: "Carlos Pérez", avatar: "👨", generation: 2, parents: [1, 2], children: [], spouse: null },
+            { id: 10, name: "Miguel Pérez", avatar: "👨", generation: 2, parents: [1, 2], children: [13, 14, 15, 16, 17], spouse: 11 },
+            { id: 11, name: "Laura López", avatar: "👩", generation: 2, parents: [3, 4], children: [13, 14, 15, 16, 17], spouse: 10 },
+            { id: 12, name: "Patricia Pérez", avatar: "👩", generation: 2, parents: [1, 2], children: [], spouse: null },
+            { id: 13, name: "Andrea Pérez", avatar: "👧", generation: 3, parents: [10, 11], children: [], spouse: null },
+            { id: 14, name: "Carlos Pérez Jr.", avatar: "👦", generation: 3, parents: [10, 11], children: [], spouse: null },
+            { id: 15, name: "Mauricio Pérez", avatar: "🙋", generation: 3, parents: [10, 11], children: [], spouse: null },
+            { id: 16, name: "María Pérez", avatar: "👧", generation: 3, parents: [10, 11], children: [], spouse: null },
+            { id: 17, name: "David Pérez", avatar: "👦", generation: 3, parents: [10, 11], children: [], spouse: null }
+        ];
+
+        // Estado de nodos expandidos
+        const expandedNodes = new Set();
+
+        // Datos de los familiares
+        const familyData = {
+            1: {
+                name: "Roberto Pérez",
+                dates: "1945 - 2020",
+                role: "Abuelo Paterno",
+                birthplace: "Madrid, España",
+                occupation: "Ingeniero Civil",
+                bio: "Ingeniero civil que participó en la construcción de importantes puentes y carreteras.",
+                children: "Carlos, Miguel, Patricia",
+                legacy: "Su disciplina y dedicación profesional inspiraron a toda la familia."
+            },
+            2: {
+                name: "Isabel Ramírez",
+                dates: "1948 - Presente",
+                role: "Abuela Paterna",
+                birthplace: "Granada, España",
+                occupation: "Enfermera",
+                bio: "Enfermera dedicada con 40 años de servicio en el hospital local.",
+                children: "Carlos, Miguel, Patricia",
+                legacy: "Su calidez y cuidado son recordados por todos sus pacientes."
+            },
+            3: {
+                name: "Jorge López",
+                dates: "1942 - 2018",
+                role: "Abuelo Materno",
+                birthplace: "Barcelona, España",
+                occupation: "Comerciante",
+                bio: "Fundó una exitosa cadena de tiendas familiares que prosperó durante décadas.",
+                children: "Laura López",
+                legacy: "Enseñó el valor del emprendimiento y la honestidad en los negocios."
+            },
+            4: {
+                name: "Carmen Torres",
+                dates: "1946 - Presente",
+                role: "Abuela Materna",
+                birthplace: "Málaga, España",
+                occupation: "Artista Plástica",
+                bio: "Sus pinturas han sido exhibidas en galerías locales y regionales.",
+                children: "Laura López",
+                legacy: "Inspiró el amor por el arte y la creatividad en la familia."
+            },
+            9: {
+                name: "Carlos Pérez",
+                dates: "1968 - Presente",
+                role: "Tío Paterno",
+                birthplace: "Madrid, España",
+                occupation: "Abogado",
+                bio: "Abogado especializado en derecho corporativo. Socio en un bufete prestigioso.",
+                children: "Ninguno",
+                interests: "Derecho, golf, coleccionismo de vinos",
+                education: "Derecho - Universidad Autónoma"
+            },
+            10: {
+                name: "Miguel Pérez",
+                dates: "1970 - Presente",
+                role: "Padre",
+                birthplace: "Madrid, España",
+                occupation: "Arquitecto",
+                bio: "Arquitecto apasionado por el diseño sostenible y la arquitectura moderna.",
+                children: "Andrea, Carlos, Tú, María, David",
+                legacy: "Ha diseñado varios edificios eco-amigables en la ciudad.",
+                interests: "Sostenibilidad, diseño, fotografía"
+            },
+            11: {
+                name: "Laura López",
+                dates: "1972 - Presente",
+                role: "Madre",
+                birthplace: "Barcelona, España",
+                occupation: "Profesora Universitaria",
+                bio: "Profesora de literatura con pasión por fomentar el amor por la lectura.",
+                children: "Andrea, Carlos, Tú, María, David",
+                legacy: "Ha inspirado a cientos de estudiantes a través de los años.",
+                interests: "Literatura, viajes, cocina"
+            },
+            12: {
+                name: "Patricia Pérez",
+                dates: "1974 - Presente",
+                role: "Tía Paterna",
+                birthplace: "Madrid, España",
+                occupation: "Doctora",
+                bio: "Cirujana cardiovascular reconocida a nivel nacional. Pionera en nuevas técnicas.",
+                children: "Ninguno",
+                interests: "Medicina, investigación, montañismo",
+                education: "Medicina - Universidad de Barcelona"
+            },
+            13: {
+                name: "Andrea Pérez",
+                dates: "1998 - Presente",
+                role: "Hermana Mayor",
+                birthplace: "Madrid, España",
+                occupation: "Médica Pediatra",
+                bio: "Especializada en pediatría, trabaja en un hospital infantil.",
+                interests: "Medicina, voluntariado, yoga, viajar",
+                education: "Medicina - Universidad Complutense"
+            },
+            14: {
+                name: "Carlos Pérez Jr.",
+                dates: "1999 - Presente",
+                role: "Hermano",
+                birthplace: "Madrid, España",
+                occupation: "Ingeniero",
+                bio: "Ingeniero mecánico trabajando en proyectos de energías renovables.",
+                interests: "Ingeniería, ciclismo, robótica, drones",
+                education: "Ingeniería Mecánica - UPM"
+            },
+            15: {
+                name: "Mauricio Pérez",
+                dates: "2000 - Presente",
+                role: "Centro del Árbol",
+                birthplace: "Madrid, España",
+                occupation: "Desarrollador/a",
+                bio: "Apasionado/a por la tecnología y la innovación. Creando soluciones digitales.",
+                interests: "Programación, diseño web, música, tecnología",
+                education: "Desarrollo de Software"
+            },
+            16: {
+                name: "María Pérez",
+                dates: "2003 - Presente",
+                role: "Hermana",
+                birthplace: "Madrid, España",
+                occupation: "Estudiante Universitaria",
+                bio: "Estudiante de psicología con interés en psicología infantil y desarrollo.",
+                interests: "Psicología, arte, fotografía, voluntariado",
+                education: "Psicología - UCM"
+            },
+            17: {
+                name: "David Pérez",
+                dates: "2005 - Presente",
+                role: "Hermano Menor",
+                birthplace: "Madrid, España",
+                occupation: "Estudiante",
+                bio: "Estudiante de secundaria con gran talento para las matemáticas y deportes.",
+                interests: "Fútbol, matemáticas, videojuegos, ciencias",
+                education: "Educación Secundaria"
+            }
+        };
+
+        // Relaciones dinámicas según perspectiva del usuario
+        function getRelationship(personId, viewerId) {
+            // Si es la misma persona
+            if (personId === viewerId) return "Yo";
+
+            const person = familyData[personId];
+            const viewer = familyData[viewerId];
+
+            if (!person || !viewer) return person?.role || "Familiar";
+
+            // Determinar generación relativa
+            const personGen = allMembers.find(m => m.id === personId)?.generation || 0;
+            const viewerGen = allMembers.find(m => m.id === viewerId)?.generation || 0;
+            const genDiff = personGen - viewerGen;
+
+            // Generación 1 (Abuelos)
+            if (personId >= 1 && personId <= 4) {
+                if (viewerGen === 2) return personId <= 2 ? "Padre/Madre" : "Suegro/Suegra";
+                if (viewerGen === 3) return "Abuelo/Abuela";
+                return "Familiar";
+            }
+
+            // Generación 2 (Padres/Tíos)
+            if (personId >= 9 && personId <= 12) {
+                if (viewerGen === 1) return "Hijo/Hija";
+                if (viewerGen === 2) {
+                    if (personId === 10 || personId === 11) {
+                        // Miguel o Laura pueden ser pareja o hermano
+                        if (viewerId === 10 || viewerId === 11) return "Pareja";
+                        return "Hermano/Hermana";
+                    }
+                    return "Hermano/Hermana";
+                }
+                if (viewerGen === 3) {
+                    if (personId === 10 || personId === 11) return "Padre/Madre";
+                    return "Tío/Tía";
+                }
+                return "Familiar";
+            }
+
+            // Generación 3 (Hermanos)
+            if (personId >= 13 && personId <= 17) {
+                if (viewerGen === 1) return "Nieto/Nieta";
+                if (viewerGen === 2) return "Hijo/Hija";
+                if (viewerGen === 3) return "Hermano/Hermana";
+                return "Familiar";
+            }
+
+            return "Familiar";
+        }
+
+        // Crear una tarjeta de persona
+        function createPersonCard(personId, viewerId, showExpandBtn = false) {
+            const member = allMembers.find(m => m.id === personId);
+            const person = familyData[personId];
+            if (!member || !person) return null;
+
+            const relationship = getRelationship(personId, viewerId);
+            const isCurrentUser = personId === viewerId;
+            const displayName = isCurrentUser ? "Tú" : person.name;
+
+            const card = document.createElement('div');
+            card.className = `person ${isCurrentUser ? 'active' : ''}`;
+            card.setAttribute('data-id', personId);
+            
+            let content = `
+                <div class="avatar">${member.avatar}</div>
+                <div class="person-info">
+                    <div class="person-name">${displayName}</div>
+                    <div class="person-dates">${person.dates}</div>
+                    <span class="person-role">${relationship}</span>
+                </div>
+            `;
+
+            // Agregar badge si tiene relaciones expandibles
+            const hasExpandable = (member.children.length > 0 || member.parents.length > 0);
+            if (showExpandBtn && hasExpandable) {
+                content = `<div class="expandable-badge">+</div>` + content;
+            }
+
+            card.innerHTML = content;
+
+            // Agregar botón de expandir si corresponde
+            if (showExpandBtn && hasExpandable) {
+                const expandBtn = document.createElement('button');
+                expandBtn.className = 'expand-btn';
+                expandBtn.innerHTML = expandedNodes.has(personId) ? '−' : '+';
+                expandBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    console.log('Expandiendo:', personId);
+                    toggleNode(personId, viewerId);
+                };
+                if (expandedNodes.has(personId)) {
+                    expandBtn.classList.add('expanded');
+                }
+                card.appendChild(expandBtn);
+            }
+
+            // Click para modal (pero no en el botón de expand)
+            card.onclick = (e) => {
+                if (!e.target.closest('.expand-btn')) {
+                    showModal(person, personId);
+                }
+            };
+
+            // Animación fade-in suave
+            card.style.opacity = '0';
+            card.style.animation = 'fadeInUp 0.5s ease-out forwards';
+            card.style.animationDelay = `${Math.random() * 0.3}s`;
+
+            return card;
+        }
+
+        // Toggle expandir/colapsar nodo
+        function toggleNode(personId, viewerId) {
+            console.log('Toggle node:', personId, 'Viewer:', viewerId);
+            if (expandedNodes.has(personId)) {
+                expandedNodes.delete(personId);
+            } else {
+                expandedNodes.add(personId);
+            }
+            buildTree(viewerId);
+        }
+
+        // Estructura de posiciones del árbol orgánico
+        const nodePositions = new Map();
+
+        // Construir el árbol completo - Versión Canvas Interactivo
+        function buildTree(viewerId) {
+            const treeContainer = document.getElementById('familyTree');
+            const svgContainer = document.getElementById('tree-lines');
+            treeContainer.innerHTML = '';
+            svgContainer.innerHTML = '';
+            nodePositions.clear();
+
+            const viewer = allMembers.find(m => m.id === viewerId);
+            if (!viewer) return;
+
+            // Posición central del canvas
+            const centerX = 2000;
+            const centerY = 1500;
+            
+            // Espaciado aumentado para evitar superposiciones
+            const levelHeight = 350;
+            const siblingSpacing = 300;
+            const parentSpacing = 200;
+
+            // Inicializar gradiente si no existe
+            if (!svgContainer.querySelector('#gradient')) {
+                initSVGGradient();
+            }
+
+            // 1. POSICIONAR AL USUARIO (Centro)
+            positionNode(viewerId, centerX, centerY, viewerId);
+
+            // 2. POSICIONAR HERMANOS (Horizontal alrededor del usuario)
+            const siblings = allMembers.filter(m => 
+                m.id !== viewerId && 
+                m.generation === viewer.generation &&
+                JSON.stringify(m.parents) === JSON.stringify(viewer.parents)
+            );
+
+            siblings.forEach((sibling, index) => {
+                const offset = (index + 1) * siblingSpacing * (index % 2 === 0 ? 1 : -1);
+                positionNode(sibling.id, centerX + offset, centerY, viewerId, true);
+            });
+
+            // 3. POSICIONAR PADRES (Arriba con más separación)
+            if (viewer.parents.length > 0) {
+                const parentY = centerY - levelHeight;
+                viewer.parents.forEach((parentId, index) => {
+                    const parentX = centerX + (index === 0 ? -parentSpacing : parentSpacing);
+                    positionNode(parentId, parentX, parentY, viewerId, true);
+                    
+                    // Dibujar línea de padre a usuario
+                    drawLine(parentX, parentY + 140, centerX, centerY - 20);
+                });
+
+                // Si hay 2 padres, conectarlos entre sí con línea horizontal
+                if (viewer.parents.length === 2) {
+                    const parent1X = centerX - parentSpacing;
+                    const parent2X = centerX + parentSpacing;
+                    drawLine(parent1X, parentY + 70, parent2X, parentY + 70);
+                }
+            }
+
+            // 4. POSICIONAR ABUELOS (si padres están expandidos)
+            viewer.parents.forEach((parentId, pIndex) => {
+                if (expandedNodes.has(parentId)) {
+                    const parent = allMembers.find(m => m.id === parentId);
+                    if (parent && parent.parents.length > 0) {
+                        const parentPos = nodePositions.get(parentId);
+                        const grandparentY = parentPos.y - levelHeight;
+                        const grandparentSpacing = 180;
+                        
+                        parent.parents.forEach((gpId, gpIndex) => {
+                            const gpX = parentPos.x + (gpIndex === 0 ? -grandparentSpacing : grandparentSpacing);
+                            positionNode(gpId, gpX, grandparentY, viewerId, true);
+                            
+                            // Dibujar línea de abuelo a padre
+                            drawLine(gpX, grandparentY + 140, parentPos.x, parentPos.y - 20);
+                        });
+
+                        // Conectar abuelos entre sí
+                        if (parent.parents.length === 2) {
+                            const gp1X = parentPos.x - grandparentSpacing;
+                            const gp2X = parentPos.x + grandparentSpacing;
+                            drawLine(gp1X, grandparentY + 70, gp2X, grandparentY + 70);
+                        }
+                    }
+                }
+            });
+
+            // 5. POSICIONAR HIJOS (Abajo)
+            if (viewer.children.length > 0) {
+                const childY = centerY + levelHeight;
+                viewer.children.forEach((childId, index) => {
+                    const totalChildren = viewer.children.length;
+                    const startX = centerX - ((totalChildren - 1) * siblingSpacing) / 2;
+                    const childX = startX + (index * siblingSpacing);
+                    
+                    positionNode(childId, childX, childY, viewerId, true);
+                    
+                    // Dibujar línea de usuario a hijo
+                    drawLine(centerX, centerY + 140, childX, childY - 20);
+                });
+            }
+
+            // 6. POSICIONAR NIETOS (si hijos están expandidos)
+            viewer.children.forEach((childId) => {
+                if (expandedNodes.has(childId)) {
+                    const child = allMembers.find(m => m.id === childId);
+                    if (child && child.children.length > 0) {
+                        const childPos = nodePositions.get(childId);
+                        const grandchildY = childPos.y + levelHeight;
+                        
+                        child.children.forEach((gcId, gcIndex) => {
+                            const gcX = childPos.x + (gcIndex - child.children.length / 2 + 0.5) * 200;
+                            positionNode(gcId, gcX, grandchildY, viewerId, true);
+                            
+                            // Dibujar línea de hijo a nieto
+                            drawLine(childPos.x, childPos.y + 140, gcX, grandchildY - 20);
+                        });
+                    }
+                }
+            });
+
+            // 7. POSICIONAR TÍOS/TÍAS (hermanos de los padres, si abuelos están expandidos)
+            viewer.parents.forEach((parentId) => {
+                if (expandedNodes.has(parentId)) {
+                    const parent = allMembers.find(m => m.id === parentId);
+                    if (parent) {
+                        parent.parents.forEach((gpId) => {
+                            if (expandedNodes.has(gpId)) {
+                                const grandparent = allMembers.find(m => m.id === gpId);
+                                if (grandparent) {
+                                    const uncles = grandparent.children.filter(c => c !== parentId);
+                                    const parentPos = nodePositions.get(parentId);
+                                    const uncleSpacing = 350; // Mayor espaciado para evitar superposición
+                                    
+                                    uncles.forEach((uncleId, uIndex) => {
+                                        // Posicionar tíos más alejados para evitar superposición
+                                        const uncleX = parentPos.x + ((uIndex + 1) * uncleSpacing * (uIndex % 2 === 0 ? 1 : -1));
+                                        positionNode(uncleId, uncleX, parentPos.y, viewerId, true);
+                                        
+                                        // Dibujar línea de abuelo a tío
+                                        const gpPos = nodePositions.get(gpId);
+                                        if (gpPos) {
+                                            drawLine(gpPos.x, gpPos.y + 140, uncleX, parentPos.y - 20);
+                                        }
+                                    });
+                                }
+                            }
+                        });
+                    }
+                }
+            });
+        }
+
+        // Posicionar un nodo en el canvas
+        function positionNode(personId, x, y, viewerId, showExpandBtn = false) {
+            const card = createPersonCard(personId, viewerId, showExpandBtn);
+            if (!card) return;
+            
+            card.style.left = `${x - 100}px`; // Centrar card (width ~200px)
+            card.style.top = `${y - 70}px`; // Centrar card (height ~140px)
+            card.style.position = 'absolute';
+            
+            document.getElementById('familyTree').appendChild(card);
+            nodePositions.set(personId, { x, y });
+        }
+
+        // Dibujar línea SVG entre dos puntos
+        function drawLine(x1, y1, x2, y2) {
+            const svg = document.getElementById('tree-lines');
+            if (!svg) {
+                console.error('SVG container not found');
+                return;
+            }
+
+            console.log(`Drawing line from (${x1}, ${y1}) to (${x2}, ${y2})`);
+
+            const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+            
+            line.setAttribute('x1', x1);
+            line.setAttribute('y1', y1);
+            line.setAttribute('x2', x2);
+            line.setAttribute('y2', y2);
+            line.setAttribute('stroke', 'url(#gradient)');
+            line.setAttribute('stroke-width', '3');
+            line.setAttribute('stroke-opacity', '0.8');
+            line.setAttribute('stroke-linecap', 'round');
+            
+            // Animación de crecimiento más visible
+            const length = Math.sqrt(Math.pow(x2 - x1, 2) + Math.pow(y2 - y1, 2));
+            line.style.strokeDasharray = `${length}`;
+            line.style.strokeDashoffset = `${length}`;
+            line.style.animation = 'drawLine 0.8s ease-out forwards';
+            
+            svg.appendChild(line);
+            console.log('Line added to SVG, total lines:', svg.querySelectorAll('line').length);
+        }
+
+        // Definir gradiente SVG
+        function initSVGGradient() {
+            const svg = document.getElementById('tree-lines');
+            const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+            const gradient = document.createElementNS('http://www.w3.org/2000/svg', 'linearGradient');
+            gradient.setAttribute('id', 'gradient');
+            gradient.setAttribute('x1', '0%');
+            gradient.setAttribute('y1', '0%');
+            gradient.setAttribute('x2', '0%');
+            gradient.setAttribute('y2', '100%');
+            
+            const stop1 = document.createElementNS('http://www.w3.org/2000/svg', 'stop');
+            stop1.setAttribute('offset', '0%');
+            stop1.setAttribute('stop-color', '#00d4ff');
+            
+            const stop2 = document.createElementNS('http://www.w3.org/2000/svg', 'stop');
+            stop2.setAttribute('offset', '100%');
+            stop2.setAttribute('stop-color', '#9d4edd');
+            
+            gradient.appendChild(stop1);
+            gradient.appendChild(stop2);
+            defs.appendChild(gradient);
+            svg.appendChild(defs);
+        }
+
+        // Renderizar el árbol según la perspectiva del usuario
+        function renderTree(viewerId) {
+            buildTree(viewerId);
+        }
+
+        // Inicializar pantalla de login
+        function initLogin() {
+            const membersList = document.getElementById('membersList');
+            
+            allMembers.forEach(member => {
+                const option = document.createElement('div');
+                option.className = 'member-option';
+                option.setAttribute('data-member-id', member.id);
+                option.innerHTML = `
+                    <div class="member-avatar">${member.avatar}</div>
+                    <div class="member-name">${member.name}</div>
+                `;
+                
+                option.addEventListener('click', () => selectMember(member.id));
+                membersList.appendChild(option);
+            });
+
+            // Detectar si hay scroll
+            setTimeout(() => {
+                const scrollContainer = document.querySelector('.form-group-scroll');
+                if (scrollContainer && scrollContainer.scrollHeight > scrollContainer.clientHeight) {
+                    scrollContainer.classList.add('has-scroll');
+                    
+                    // Ocultar indicador cuando se hace scroll
+                    scrollContainer.addEventListener('scroll', function() {
+                        if (this.scrollTop + this.clientHeight >= this.scrollHeight - 20) {
+                            this.classList.remove('has-scroll');
+                        }
+                    });
+                }
+            }, 100);
+        }
+
+        // Seleccionar miembro para login
+        function selectMember(memberId) {
+            // Remover selección previa
+            document.querySelectorAll('.member-option').forEach(opt => {
+                opt.classList.remove('selected');
+            });
+
+            // Seleccionar nuevo
+            const selected = document.querySelector(`[data-member-id="${memberId}"]`);
+            const loginBtn = document.getElementById('loginBtn');
+            const loginBtnText = document.getElementById('loginBtnText');
+            
+            if (selected && loginBtn) {
+                selected.classList.add('selected');
+                currentUser = memberId;
+                loginBtn.disabled = false;
+                loginBtn.classList.add('enabled');
+                if (loginBtnText) {
+                    loginBtnText.textContent = '🚀 Entrar al Árbol Genealógico';
+                }
+            }
+        }
+
+        // Logout
+        function logout() {
+            localStorage.removeItem('currentUser');
+            currentUser = null;
+            const loginScreen = document.getElementById('loginScreen');
+            const loginBtn = document.getElementById('loginBtn');
+            const loginBtnText = document.getElementById('loginBtnText');
+            
+            if (loginScreen) loginScreen.classList.remove('hidden');
+            if (loginBtn) {
+                loginBtn.disabled = true;
+                loginBtn.classList.remove('enabled');
+            }
+            if (loginBtnText) {
+                loginBtnText.textContent = 'Selecciona un perfil arriba ☝️';
+            }
+            
+            // Limpiar selecciones
+            document.querySelectorAll('.member-option').forEach(opt => {
+                opt.classList.remove('selected');
+            });
+        }
+
+        // Login function
+        function performLogin() {
+            if (currentUser) {
+                const member = allMembers.find(m => m.id === currentUser);
+                if (member) {
+                    // Guardar en localStorage
+                    localStorage.setItem('currentUser', currentUser);
+                    
+                    // Actualizar UI
+                    document.getElementById('currentUserName').textContent = member.name;
+                    document.getElementById('currentUserAvatar').textContent = member.avatar;
+                    
+                    // Ocultar login y renderizar árbol
+                    document.getElementById('loginScreen').classList.add('hidden');
+                    
+                    // Inicializar gradiente SVG y renderizar
+                    setTimeout(() => {
+                        initSVGGradient();
+                        renderTree(currentUser);
+                    }, 100);
+                }
+            }
+        }
+
+        // Cargar usuario guardado al iniciar
+        window.addEventListener('DOMContentLoaded', () => {
+            initLogin();
+
+            // Agregar evento al botón de login
+            const loginBtn = document.getElementById('loginBtn');
+            if (loginBtn) {
+                loginBtn.addEventListener('click', performLogin);
+            }
+            
+            const savedUser = localStorage.getItem('currentUser');
+            if (savedUser) {
+                const userId = parseInt(savedUser);
+                const member = allMembers.find(m => m.id === userId);
+                
+                if (member) {
+                    currentUser = userId;
+                    document.getElementById('currentUserName').textContent = member.name;
+                    document.getElementById('currentUserAvatar').textContent = member.avatar;
+                    document.getElementById('loginScreen').classList.add('hidden');
+                    
+                    // Inicializar gradiente SVG antes de renderizar
+                    setTimeout(() => {
+                        initSVGGradient();
+                        renderTree(currentUser);
+                    }, 100);
+                }
+            }
+
+            // Funcionalidad de búsqueda
+            const searchInput = document.getElementById('searchInput');
+
+            if (searchInput) {
+                searchInput.addEventListener('input', (e) => {
+                    const searchTerm = e.target.value.toLowerCase();
+                    const personCards = document.querySelectorAll('.person');
+                    
+                    personCards.forEach(card => {
+                        const name = card.querySelector('.person-name')?.textContent.toLowerCase() || '';
+                        const role = card.querySelector('.person-role')?.textContent.toLowerCase() || '';
+                        
+                        if (name.includes(searchTerm) || role.includes(searchTerm)) {
+                            card.style.display = '';
+                            if (searchTerm) {
+                                card.style.transform = 'translateY(0) scale(1.05)';
+                                card.style.borderColor = 'var(--accent-cyan)';
+                            } else {
+                                card.style.transform = 'translateY(0)';
+                                card.style.borderColor = '';
+                            }
+                        } else {
+                            card.style.display = searchTerm ? 'none' : '';
+                        }
+                    });
+                });
+            }
+        });
+
+        function showModal(person, personId) {
+            // Mostrar "Tú" si es el usuario actual, sino el nombre
+            const displayName = (currentUser === personId) ? "Tú" : person.name;
+            document.getElementById('modalName').textContent = displayName;
+            
+            // Obtener relación personalizada
+            const relationship = currentUser ? getRelationship(personId, currentUser) : person.role;
+            
+            let html = `
+                <div class="info-group">
+                    <span class="info-label">📅 Fechas</span>
+                    <div class="info-value">${person.dates}</div>
+                </div>
+                <div class="info-group">
+                    <span class="info-label">👤 Relación Contigo</span>
+                    <div class="info-value">${relationship}</div>
+                </div>
+                <div class="info-group">
+                    <span class="info-label">📍 Lugar de Nacimiento</span>
+                    <div class="info-value">${person.birthplace}</div>
+                </div>
+                <div class="info-group">
+                    <span class="info-label">💼 Ocupación</span>
+                    <div class="info-value">${person.occupation}</div>
+                </div>
+            `;
+            
+            if (person.children) {
+                html += `
+                    <div class="info-group">
+                        <span class="info-label">👨‍👩‍👧‍👦 Hijos</span>
+                        <div class="info-value">${person.children}</div>
+                    </div>
+                `;
+            }
+            
+            if (person.interests) {
+                html += `
+                    <div class="info-group">
+                        <span class="info-label">🎯 Intereses</span>
+                        <div class="info-value">${person.interests}</div>
+                    </div>
+                `;
+            }
+            
+            if (person.education) {
+                html += `
+                    <div class="info-group">
+                        <span class="info-label">🎓 Educación</span>
+                        <div class="info-value">${person.education}</div>
+                    </div>
+                `;
+            }
+            
+            html += `
+                <div class="info-group">
+                    <span class="info-label">📖 Biografía</span>
+                    <div class="info-value">${person.bio}</div>
+                </div>
+            `;
+            
+            if (person.legacy) {
+                html += `
+                    <div class="info-group">
+                        <span class="info-label">✨ Legado</span>
+                        <div class="info-value">${person.legacy}</div>
+                    </div>
+                `;
+            }
+            
+            document.getElementById('modalBody').innerHTML = html;
+            document.getElementById('personModal').classList.add('active');
+        }
+
+        function closeModal() {
+            document.getElementById('personModal').classList.remove('active');
+        }
+
+        // Cerrar modal al hacer clic fuera
+        document.getElementById('personModal').addEventListener('click', (e) => {
+            if (e.target.id === 'personModal') {
+                closeModal();
+            }
+        });
+
+        // Cerrar con tecla Escape
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeModal();
+            }
+        });
+
+        // ==============================
+        // CANVAS INTERACTIVO - DRAG & ZOOM
+        // ==============================
+        let isDragging = false;
+        let startX, startY;
+        let translateX = -1500; // Empezar centrado en el usuario
+        let translateY = -1000;
+        let scale = 1;
+        const minScale = 0.3;
+        const maxScale = 2;
+
+        const canvasContainer = document.getElementById('canvasContainer');
+        const treeCanvas = document.getElementById('treeCanvas');
+
+        // Centrar en el canvas
+        function updateTransform() {
+            treeCanvas.style.transform = `translate(${translateX}px, ${translateY}px) scale(${scale})`;
+            updateZoomIndicator();
+        }
+
+        // Actualizar indicador de zoom
+        function updateZoomIndicator() {
+            const zoomLevel = document.getElementById('zoomLevel');
+            if (zoomLevel) {
+                zoomLevel.textContent = `${Math.round(scale * 100)}%`;
+            }
+        }
+
+        // Mouse Down - Iniciar arrastre
+        canvasContainer.addEventListener('mousedown', (e) => {
+            // No arrastrar si se hace click en una tarjeta o botón
+            if (e.target.closest('.person') || e.target.closest('.expand-btn')) {
+                return;
+            }
+            
+            isDragging = true;
+            startX = e.clientX - translateX;
+            startY = e.clientY - translateY;
+            canvasContainer.classList.add('dragging');
+        });
+
+        // Mouse Move - Arrastrar
+        canvasContainer.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            
+            e.preventDefault();
+            translateX = e.clientX - startX;
+            translateY = e.clientY - startY;
+            updateTransform();
+        });
+
+        // Mouse Up - Detener arrastre
+        document.addEventListener('mouseup', () => {
+            if (isDragging) {
+                isDragging = false;
+                canvasContainer.classList.remove('dragging');
+            }
+        });
+
+        // Mouse Leave - Detener arrastre si sale del contenedor
+        canvasContainer.addEventListener('mouseleave', () => {
+            if (isDragging) {
+                isDragging = false;
+                canvasContainer.classList.remove('dragging');
+            }
+        });
+
+        // Wheel - Zoom con scroll del mouse
+        canvasContainer.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            
+            const delta = e.deltaY > 0 ? -0.1 : 0.1;
+            const newScale = Math.max(minScale, Math.min(maxScale, scale + delta));
+            
+            if (newScale !== scale) {
+                // Zoom hacia la posición del mouse
+                const rect = canvasContainer.getBoundingClientRect();
+                const mouseX = e.clientX - rect.left;
+                const mouseY = e.clientY - rect.top;
+                
+                const scaleRatio = newScale / scale;
+                translateX = mouseX - (mouseX - translateX) * scaleRatio;
+                translateY = mouseY - (mouseY - translateY) * scaleRatio;
+                
+                scale = newScale;
+                updateTransform();
+            }
+        }, { passive: false });
+
+        // Botones de Zoom
+        document.getElementById('zoomIn').addEventListener('click', () => {
+            if (scale < maxScale) {
+                scale = Math.min(maxScale, scale + 0.2);
+                updateTransform();
+            }
+        });
+
+        document.getElementById('zoomOut').addEventListener('click', () => {
+            if (scale > minScale) {
+                scale = Math.max(minScale, scale - 0.2);
+                updateTransform();
+            }
+        });
+
+        document.getElementById('zoomReset').addEventListener('click', () => {
+            scale = 1;
+            translateX = -1500;
+            translateY = -1000;
+            updateTransform();
+        });
+
+        // Touch Support - Arrastre táctil
+        let touchStartX, touchStartY;
+
+        canvasContainer.addEventListener('touchstart', (e) => {
+            if (e.target.closest('.person') || e.target.closest('.expand-btn')) {
+                return;
+            }
+            
+            if (e.touches.length === 1) {
+                const touch = e.touches[0];
+                touchStartX = touch.clientX - translateX;
+                touchStartY = touch.clientY - translateY;
+                isDragging = true;
+            }
+        });
+
+        canvasContainer.addEventListener('touchmove', (e) => {
+            if (!isDragging || e.touches.length !== 1) return;
+            
+            e.preventDefault();
+            const touch = e.touches[0];
+            translateX = touch.clientX - touchStartX;
+            translateY = touch.clientY - touchStartY;
+            updateTransform();
+        }, { passive: false });
+
+        canvasContainer.addEventListener('touchend', () => {
+            isDragging = false;
+        });
+
+        // Pinch to Zoom (móvil)
+        let initialDistance = 0;
+        let initialScale = 1;
+
+        canvasContainer.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 2) {
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                initialDistance = Math.sqrt(dx * dx + dy * dy);
+                initialScale = scale;
+            }
+        });
+
+        canvasContainer.addEventListener('touchmove', (e) => {
+            if (e.touches.length === 2) {
+                e.preventDefault();
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                
+                const newScale = Math.max(minScale, Math.min(maxScale, initialScale * (distance / initialDistance)));
+                scale = newScale;
+                updateTransform();
+            }
+        }, { passive: false });
+
+        // Inicializar posición
+        updateTransform();
+    </script>
+</body>
+</html>
